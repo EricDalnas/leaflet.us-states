@@ -2,9 +2,13 @@
 
 A simple Leaflet plugin for visualizing and styling US states with GeoJSON boundaries, data binding, and interactive popups.
 
+[![Leaflet 1.x | 2.0 beta](https://img.shields.io/badge/Leaflet-1.x%20%7C%202.0%20beta-green)](https://leafletjs.com)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue)](LICENSE)
+
 ## Demo Pages
 
 - **[Simple Example](https://ericdalnas.github.io/leaflet.us-states/demo/index.html)** — Basic usage example.
+- **[Leaflet 2.0 Example](https://ericdalnas.github.io/leaflet.us-states/demo/leaflet2.html)** — Basic usage example on Leaflet 2.0.
 - **[Standard JSON Binding](https://ericdalnas.github.io/leaflet.us-states/demo/standard-json-binding.html)** — Loads per-state data (colors, labels, state facts) from a JSON file.
 - **[2024 Election Map](https://ericdalnas.github.io/leaflet.us-states/demo/2024Election.html)** — Full state-by-state presidential results with candidate vote counts and percentage popups.
 - **[Population Density Choropleth](https://ericdalnas.github.io/leaflet.us-states/demo/choropleth.html)** — Colors each state by 2020 US Census density using a 5-tier color scale.
@@ -40,6 +44,21 @@ Use the 2-letter state abbreviation everywhere.
 ```
 
 `leaflet.us-states` is built on top of `leaflet.regions`, so load `leaflet.regions` before `leaflet.us-states` in browser builds.
+
+### Leaflet 2.0
+
+Leaflet 2 is an ES module, so use its global build (`leaflet-global.js`) to keep a global `L`. The plugin works with both versions; on 2.0 use `new` instead of the removed factory functions.
+
+```html
+<link rel="stylesheet" href="https://unpkg.com/leaflet@2.0.0-beta.6/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@2.0.0-beta.6/dist/leaflet-global.js"></script>
+<script src="./vendor/leaflet.regions.js"></script>
+<script src="./src/leaflet.us-states.js"></script>
+<script>
+  const map = new L.Map('map').setView([39.5, -98.35], 4);
+  new L.UsStatesLayer({ popupAction: 'click' }).addTo(map);
+</script>
+```
 
 ## Options
 

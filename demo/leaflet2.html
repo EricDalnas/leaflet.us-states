@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>leaflet.us-states — Leaflet 2.0 Demo</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@2.0.0-beta.6/dist/leaflet.css" />
+  <link rel="stylesheet" href="../src/leaflet.us-states.css" />
+  <style>
+    html, body, #map { height: 100%; margin: 0; }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+
+  <!-- Leaflet 2 is an ES module; leaflet-global.js is the build that defines a global L. -->
+  <script src="https://unpkg.com/leaflet@2.0.0-beta.6/dist/leaflet-global.js"></script>
+  <script src="../vendor/leaflet.regions.js"></script>
+  <script src="../src/leaflet.us-states.js"></script>
+  <script>
+    const map = new L.Map('map').setView([35, -98], 5);
+
+    new L.UsStatesLayer({
+      geoJsonUrl: '../src/us-states.geojson',
+      defaultVisible: false,
+      data: {
+        states: {
+          KS: { name: 'Kansas',   color: '#3b82f6' },
+          OK: { name: 'Oklahoma', color: '#22c55e' },
+          TX: { name: 'Texas',    color: '#ef4444', popupContent: '<b>Texas</b><br/>The Lone Star State' }
+        }
+      }
+    }).addTo(map);
+  </script>
+</body>
+</html>

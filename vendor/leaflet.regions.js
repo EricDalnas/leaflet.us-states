@@ -1,9 +1,17 @@
+/*!
+ * leaflet.regions — works with Leaflet 1.x and 2.x (use leaflet-global.js on 2.x).
+ */
 (function (L) {
   'use strict';
 
   if (!L) {
     throw new Error('leaflet.regions requires Leaflet to be loaded first.');
   }
+
+  var IS_V1 = /^1\./.test(L.version);
+  // Leaflet 2 replaced mouse* layer events with pointer* ones.
+  var HOVER_IN = IS_V1 ? 'mouseover' : 'pointerover';
+  var HOVER_OUT = IS_V1 ? 'mouseout' : 'pointerout';
 
   function toUpperSafe(val) {
     return (val === null || val === undefined) ? '' : String(val).toUpperCase();
@@ -12,7 +20,7 @@
   /*
   * Resolve an option that can be either a fixed value or a function.
   * If it's a function, call it with the feature and region data to get the value.
-  */    
+  */
   function resolve(val, feature, regionData) {
     return typeof val === 'function' ? val(feature, regionData) : val;
   }
@@ -31,39 +39,19 @@
       value === 'transparent';
   }
 
-  L.RegionsLayer = L.FeatureGroup.extend({
-    options: {
-      geoJsonUrl: null,
-      geoJson: null,
-      data: null,
-      // Return the stable key used to match a GeoJSON feature to entries in `data`.
-      featureKey: function (feature) {
-        var props = feature && feature.properties ? feature.properties : {};
-        return toUpperSafe(feature.id || props.id || props.key || props.code || props.name || '');
-      },
-      color: '#4a90e2',
-      defaultVisible: true,
-      borderColor: '#555',
-      fillOpacity: 1,
-      weight: 1,
-      labelColor: '#333333',
-      // Return the text shown in the permanent region label.
-      label: function (feature) {
-        var props = feature && feature.properties ? feature.properties : {};
-        return props.name || props.NAME || '';
-      },
-      popupContent: null,
-      popupAction: 'click',
-      labelMinZoom: null,
-      labelAbbrBelowZoom: null,
-      labelMarkerOptions: {
-        icon: null
-      }
-    },
+  /*
+  * Set a class's default options on both versions. Leaflet 1.x keeps them on the prototype,
+  * so the class needs its own copy or mergeOptions would change the parent's defaults.
+  */
+  function defineOptions(cls, parent, defaults) {
+    if (IS_V1) cls.prototype.options = Object.create(parent.prototype.options);
+    cls.mergeOptions(defaults);
+  }
 
-    initialize: function (options) {
-      L.FeatureGroup.prototype.initialize.call(this);
-      L.setOptions(this, options);
+  class RegionsLayer extends L.FeatureGroup {
+    constructor(options) {
+      super();
+      L.Util.setOptions(this, options);
       this._data = {};
       this.regions = this._data;
       this._geojson = null;
@@ -75,41 +63,41 @@
         self._ready = true;
         if (self._map) self._render();
       });
-    },
+    }
 
-    onAdd: function (map) {
-      L.FeatureGroup.prototype.onAdd.call(this, map);
+    onAdd(map) {
+      super.onAdd(map);
       if (this._usesZoomBasedLabels()) {
         map.on('zoomend', this._onMapZoomEnd, this);
       }
       if (this._ready) this._render();
-    },
+    }
 
-    onRemove: function (map) {
+    onRemove(map) {
       if (this._usesZoomBasedLabels()) {
         map.off('zoomend', this._onMapZoomEnd, this);
       }
-      L.FeatureGroup.prototype.onRemove.call(this, map);
-    },
+      super.onRemove(map);
+    }
 
-    _usesZoomBasedLabels: function () {
+    _usesZoomBasedLabels() {
       return typeof this.options.labelMinZoom === 'number' ||
         typeof this.options.labelAbbrBelowZoom === 'number';
-    },
+    }
 
-    _onMapZoomEnd: function () {
+    _onMapZoomEnd() {
       if (this._ready) this._render();
-    },
+    }
 
-    _loadAll: function () {
+    _loadAll() {
       var self = this;
       return Promise.all([
         this._loadGeoJson(),
         this._loadData(this.options.data)
       ]).then(function () { return self; });
-    },
+    }
 
-    _loadGeoJson: function () {
+    _loadGeoJson() {
       var self = this;
       if (this.options.geoJson && this.options.geoJson.type === 'FeatureCollection') {
         this._geojson = this.options.geoJson;
@@ -126,9 +114,9 @@
         .then(function (json) {
           self._geojson = json;
         });
-    },
+    }
 
-    _loadData: function (data) {
+    _loadData(data) {
       var self = this;
       if (!data) {
         this._replaceData({});
@@ -146,9 +134,9 @@
       }
       this._indexData(data);
       return Promise.resolve();
-    },
+    }
 
-    _replaceData: function (nextMap) {
+    _replaceData(nextMap) {
       var k;
       for (k in this._data) {
         if (Object.prototype.hasOwnProperty.call(this._data, k)) delete this._data[k];
@@ -156,9 +144,9 @@
       for (k in nextMap) {
         if (Object.prototype.hasOwnProperty.call(nextMap, k)) this._data[k] = nextMap[k];
       }
-    },
+    }
 
-    _indexData: function (input) {
+    _indexData(input) {
       var idx = {};
       if (Array.isArray(input)) {
         for (var i = 0; i < input.length; i++) {
@@ -173,17 +161,17 @@
         }
       }
       this._replaceData(idx);
-    },
+    }
 
-    _keyForFeature: function (feature) {
+    _keyForFeature(feature) {
       return toUpperSafe(resolve(this.options.featureKey, feature, null));
-    },
+    }
 
-    _dataForFeature: function (feature) {
+    _dataForFeature(feature) {
       return this._data[this._keyForFeature(feature)] || {};
-    },
+    }
 
-    _labelForFeatureAtZoom: function (feature, rd) {
+    _labelForFeatureAtZoom(feature, rd) {
       var text = (rd.label !== undefined && rd.label !== null)
         ? rd.label
         : resolve(this.options.label, feature, rd);
@@ -195,13 +183,13 @@
       if (typeof min === 'number' && zoom < min) return '';
       if (typeof abbr === 'number' && zoom < abbr) return this._keyForFeature(feature) || text;
       return text;
-    },
+    }
 
-    _isFeatureHidden: function (rd) {
+    _isFeatureHidden(rd) {
       return this.options.defaultVisible === false && !rd.color;
-    },
+    }
 
-    _styleForFeature: function (feature) {
+    _styleForFeature(feature) {
       var rd = this._dataForFeature(feature);
       if (this._isFeatureHidden(rd)) {
         return { stroke: false, fill: false, fillOpacity: 0, weight: 0, color: 'transparent' };
@@ -216,9 +204,9 @@
         fillColor: fillColor,
         fillOpacity: fillOpacity
       };
-    },
+    }
 
-    _render: function () {
+    _render() {
       var self = this;
       if (!this._geojson || !this._map) return;
       this.clearLayers();
@@ -230,7 +218,7 @@
       }
       this._labelMarkers = {};
 
-      L.geoJSON(this._geojson, {
+      new L.GeoJSON(this._geojson, {
         style: function (feature) {
           return self._styleForFeature(feature);
         },
@@ -241,9 +229,9 @@
       });
 
       this.fire('rendered', { layerCount: this.getLayers().length });
-    },
+    }
 
-    _configureFeature: function (feature, layer) {
+    _configureFeature(feature, layer) {
       var rd = this._dataForFeature(feature);
       if (this._isFeatureHidden(rd)) return;
       var popupContent = (rd.popupContent !== undefined && rd.popupContent !== null)
@@ -253,27 +241,27 @@
       if (popupContent && this.options.popupAction) {
         var contentStr = typeof popupContent === 'string' ? popupContent.trim() : popupContent;
         if (!contentStr) return;
-         layer.bindPopup(popupContent, { maxWidth: 320 });
+        layer.bindPopup(popupContent, { maxWidth: 320 });
         if (this.options.popupAction === 'hover') {
           var closeTimer = null;
-          function cancelClose() {
+          var cancelClose = function () {
             if (closeTimer) { clearTimeout(closeTimer); closeTimer = null; }
-          }
-          function scheduleClose(target) {
+          };
+          var scheduleClose = function (target) {
             closeTimer = setTimeout(function () { target.closePopup(); }, 200);
-          }
-          layer.on('mouseover', function () {
+          };
+          layer.on(HOVER_IN, function () {
             cancelClose();
             var center = this.getBounds ? this.getBounds().getCenter() : null;
             if (center) this.getPopup().setLatLng(center);
             this.openPopup();
           });
-          layer.on('mouseout', function () { scheduleClose(this); });
+          layer.on(HOVER_OUT, function () { scheduleClose(this); });
           layer.on('popupopen', function (e) {
             var el = e.popup.getElement();
             if (el) {
-              L.DomEvent.on(el, 'mouseover', cancelClose);
-              L.DomEvent.on(el, 'mouseout', function () { scheduleClose(layer); });
+              L.DomEvent.on(el, HOVER_IN, cancelClose);
+              L.DomEvent.on(el, HOVER_OUT, function () { scheduleClose(layer); });
             }
           });
         }
@@ -295,9 +283,9 @@
           });
         }
       }
-    },
+    }
 
-    _createLabelMarker: function (feature, regionData, labelText, labelColor) {
+    _createLabelMarker(feature, regionData, labelText, labelColor) {
       if (!this._map) return;
       var key = this._keyForFeature(feature);
       if (this._labelMarkers[key]) return;
@@ -314,13 +302,13 @@
       }
       var markerOptions = Object.assign({}, this.options.labelMarkerOptions);
       if (!markerOptions.icon) {
-        markerOptions.icon = L.divIcon({
+        markerOptions.icon = new L.DivIcon({
           html: '',
           iconSize: [0, 0],
           className: 'label-marker-invisible'
         });
       }
-      var marker = L.marker([lat, lng], markerOptions);
+      var marker = new L.Marker([lat, lng], markerOptions);
       marker.bindTooltip('<span style="color:' + labelColor + '">' + labelText + '</span>', {
         permanent: true,
         direction: 'center',
@@ -328,25 +316,25 @@
         interactive: false,
         opacity: 1
       });
-      
+
       this._labelMarkers[key] = marker;
       this.addLayer(marker);
-    },
+    }
 
-    setData: function (data) {
+    setData(data) {
       var self = this;
       this.options.data = data;
       this._replaceData({});
       this._loadData(data).then(function () {
         if (self._map && self._ready) self._render();
       });
-    },
+    }
 
-    getRegions: function () {
+    getRegions() {
       return this._data;
-    },
+    }
 
-    setRegion: function (key, patch) {
+    setRegion(key, patch) {
       var k = toUpperSafe(key);
       if (!k) return;
       this._data[k] = Object.assign({}, this._data[k] || {}, patch || {});
@@ -355,17 +343,48 @@
         delete this._labelMarkers[k];
       }
       if (this._map && this._ready) this._render();
-    },
+    }
 
-    refresh: function () {
-      if (this._map && this._ready) this._render();
-    },
-
-    setOptions: function (opts) {
-      L.setOptions(this, opts);
+    refresh() {
       if (this._map && this._ready) this._render();
     }
+
+    setOptions(opts) {
+      L.Util.setOptions(this, opts);
+      if (this._map && this._ready) this._render();
+    }
+  }
+
+  defineOptions(RegionsLayer, L.FeatureGroup, {
+    geoJsonUrl: null,
+    geoJson: null,
+    data: null,
+    // Return the stable key used to match a GeoJSON feature to entries in `data`.
+    featureKey: function (feature) {
+      var props = feature && feature.properties ? feature.properties : {};
+      return toUpperSafe(feature.id || props.id || props.key || props.code || props.name || '');
+    },
+    color: '#4a90e2',
+    defaultVisible: true,
+    borderColor: '#555',
+    fillOpacity: 1,
+    weight: 1,
+    labelColor: '#333333',
+    // Return the text shown in the permanent region label.
+    label: function (feature) {
+      var props = feature && feature.properties ? feature.properties : {};
+      return props.name || props.NAME || '';
+    },
+    popupContent: null,
+    popupAction: 'click',
+    labelMinZoom: null,
+    labelAbbrBelowZoom: null,
+    labelMarkerOptions: {
+      icon: null
+    }
   });
+
+  L.RegionsLayer = RegionsLayer;
 
   L.regionsLayer = function (options) {
     return new L.RegionsLayer(options);

@@ -2,6 +2,7 @@
  * leaflet.us-states v0.1.0
  * A Leaflet plugin for rendering US state borders with customizable
  * colors, labels, and popups. Supports per-state data binding.
+ * Works with Leaflet 1.x and 2.x.
  * https://github.com/example/leaflet.us-states
  * MIT License
  */
@@ -11,6 +12,11 @@
   if (!L || !L.RegionsLayer) {
     throw new Error('leaflet.us-states requires leaflet.regions to be loaded first.');
   }
+
+  var IS_V1 = /^1\./.test(L.version);
+  // Leaflet 2 replaced mouse* layer events with pointer* ones.
+  var HOVER_IN = IS_V1 ? 'mouseover' : 'pointerover';
+  var HOVER_OUT = IS_V1 ? 'mouseout' : 'pointerout';
 
   // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -64,75 +70,22 @@
    *   color: '#4a90e2',
    *   popupContent: function(feature) { return feature.properties.name; },
    *   popupAction: 'hover',
-   *   data: [{ abbr: 'TX', color: 'red', label: 'The Lone Star State' }]
+   *   data: { states: { TX: { color: 'red', label: 'The Lone Star State' } } }
    * }).addTo(map);
    */
-  L.UsStatesLayer = L.RegionsLayer.extend({
-
-    /**
-     * Default options for L.usStatesLayer.
-     *
-     * color: string|Function (default '#4a90e2')
-     *   Fill color for states. Function gets (feature, stateData).
-     * borderColor: string|Function (default '#555')
-     *   Border color. Function gets (feature, stateData).
-     * fillOpacity: number (default 1)
-     *   Fill opacity used for all states unless per-state fillOpacity is set.
-     * weight: number (default 1)
-     *   Border stroke width.
-     * labelColor: string|Function (default '#333333')
-     *   Label text color. Function gets (feature, stateData).
-     * label: null|string|Function (default null)
-     *   Label text; null falls back to the state name.
-     * popupContent: null|string|Function (default null)
-     *   Popup HTML content; null disables popup content.
-     * popupAction: 'click'|'hover'|null (default 'click')
-     *   Event that opens popups.
-     * data: Object|string|null (default null)
-     *   State data object or JSON URL. Expected shape: { states: { RI: {...} } }.
-     * labelMinZoom: number|null (default 4)
-     *   Hide labels below this zoom.
-     * labelAbbrBelowZoom: number|null (default 5)
-     *   Show abbreviations below this zoom (and above labelMinZoom).
-     * geoJsonUrl: string (default 'src/us-states.geojson')
-     *   URL to GeoJSON state boundaries.
-     */
-    options: {
-      geoJson: null,
-      featureKey: function (feature) {
-        var props = feature && feature.properties ? feature.properties : {};
-        var fromProps = toUpperSafe(props.STUSPS || props.abbr || props.postal);
-        if (fromProps) return fromProps;
-        var fromIso = normalizeStateKeyFromIso(props.iso_3166_2);
-        if (fromIso) return fromIso;
-        return toUpperSafe(feature && feature.id ? feature.id : '');
-      },
-      color: '#4a90e2',
-      borderColor: '#555',
-      fillOpacity: 1,
-      weight: 1,
-      labelColor: '#333333',
-      label: null,
-      popupContent: null,
-      popupAction: 'click',
-      data: null,
-      labelMinZoom: 4,
-      labelAbbrBelowZoom: 5,
-      geoJsonUrl: 'src/us-states.geojson'
-    },
-
-    initialize: function (options) {
-      L.RegionsLayer.prototype.initialize.call(this, options);
+  class UsStatesLayer extends L.RegionsLayer {
+    constructor(options) {
+      super(options);
       syncStateAliases(this);
-    },
+    }
 
     // { states: { RI: {...}, MA: {...}, ... } }
-    _indexData: function (input) {
+    _indexData(input) {
       var normalized = {};
 
       // No data provided: keep an empty map.
       if (!input) {
-        L.RegionsLayer.prototype._indexData.call(this, normalized);
+        super._indexData(normalized);
         syncStateAliases(this);
         return;
       }
@@ -156,20 +109,20 @@
       }
 
       // Let the base regions layer own how indexed data is stored.
-      L.RegionsLayer.prototype._indexData.call(this, normalized);
+      super._indexData(normalized);
       syncStateAliases(this);
-    },
+    }
 
-    _getStateAbbr: function (feature) {
+    _getStateAbbr(feature) {
       return toUpperSafe(this._keyForFeature(feature));
-    },
+    }
 
-    _getStateName: function (feature) {
+    _getStateName(feature) {
       var props = feature && feature.properties ? feature.properties : {};
       return props.name || props.NAME || this._getStateAbbr(feature) || '';
-    },
+    }
 
-    _labelForFeatureAtZoom: function (feature, sd) {
+    _labelForFeatureAtZoom(feature, sd) {
       var labelText = (sd.label !== undefined && sd.label !== null)
         ? sd.label
         : resolveOption(this.options.label, feature, sd);
@@ -192,9 +145,9 @@
       }
 
       return labelText;
-    },
+    }
 
-    _configureFeature: function (feature, layer) {
+    _configureFeature(feature, layer) {
       var sd = this._dataForFeature(feature);
       if (this._isFeatureHidden(sd)) return;
 
@@ -211,24 +164,24 @@
 
         if (popupAction === 'hover') {
           var closeTimer = null;
-          function cancelClose() {
+          var cancelClose = function () {
             if (closeTimer) { clearTimeout(closeTimer); closeTimer = null; }
-          }
-          function scheduleClose(target) {
+          };
+          var scheduleClose = function (target) {
             closeTimer = setTimeout(function () { target.closePopup(); }, 200);
-          }
-          layer.on('mouseover', function () {
+          };
+          layer.on(HOVER_IN, function () {
             cancelClose();
             var center = this.getBounds ? this.getBounds().getCenter() : null;
             if (center) this.getPopup().setLatLng(center);
             this.openPopup();
           });
-          layer.on('mouseout', function () { scheduleClose(this); });
+          layer.on(HOVER_OUT, function () { scheduleClose(this); });
           layer.on('popupopen', function (e) {
             var el = e.popup.getElement();
             if (el) {
-              L.DomEvent.on(el, 'mouseover', cancelClose);
-              L.DomEvent.on(el, 'mouseout', function () { scheduleClose(layer); });
+              L.DomEvent.on(el, HOVER_IN, cancelClose);
+              L.DomEvent.on(el, HOVER_OUT, function () { scheduleClose(layer); });
             }
           });
         }
@@ -254,53 +207,97 @@
           }
         );
       }
-    },
+    }
 
     // ── Public API ─────────────────────────────────────────────────────────────
 
     /**
      * Replace the per-state data binding and re-render.
-    * @param {Object|string} data - State data object or URL to JSON file.
+     * @param {Object|string} data - State data object or URL to JSON file.
      */
-    setData: function (data) {
-      L.RegionsLayer.prototype.setData.call(this, data);
+    setData(data) {
+      super.setData(data);
       syncStateAliases(this);
-    },
+    }
 
     /**
      * Direct access to the current state map.
      * Example: var states = layer.getStates(); states.RI = { color: 'red' }; layer.refresh();
      * @returns {Object}
      */
-    getStates: function () {
+    getStates() {
       return this.getRegions();
-    },
+    }
 
     /**
      * Upsert a single state entry.
      * @param {string} abbr - 2-letter state abbreviation.
      * @param {Object} patch - Partial state config.
      */
-    setState: function (abbr, patch) {
+    setState(abbr, patch) {
       this.setRegion(abbr, patch);
       syncStateAliases(this);
-    },
-
-    /**
-     * Re-render after direct mutations on layer.states / layer.getStates().
-     */
-    refresh: function () {
-      L.RegionsLayer.prototype.refresh.call(this);
-    },
-
-    /**
-     * Update one or more options and re-render.
-    * @param {Object} opts - Option updates.
-     */
-    setOptions: function (opts) {
-      L.RegionsLayer.prototype.setOptions.call(this, opts);
     }
+  }
+
+  // Leaflet 1.x keeps defaults on the prototype; give this class its own copy.
+  if (IS_V1) {
+    UsStatesLayer.prototype.options = Object.create(L.RegionsLayer.prototype.options);
+  }
+
+  /**
+   * Default options for L.usStatesLayer.
+   *
+   * color: string|Function (default '#4a90e2')
+   *   Fill color for states. Function gets (feature, stateData).
+   * borderColor: string|Function (default '#555')
+   *   Border color. Function gets (feature, stateData).
+   * fillOpacity: number (default 1)
+   *   Fill opacity used for all states unless per-state fillOpacity is set.
+   * weight: number (default 1)
+   *   Border stroke width.
+   * labelColor: string|Function (default '#333333')
+   *   Label text color. Function gets (feature, stateData).
+   * label: null|string|Function (default null)
+   *   Label text; null falls back to the state name.
+   * popupContent: null|string|Function (default null)
+   *   Popup HTML content; null disables popup content.
+   * popupAction: 'click'|'hover'|null (default 'click')
+   *   Event that opens popups.
+   * data: Object|string|null (default null)
+   *   State data object or JSON URL. Expected shape: { states: { RI: {...} } }.
+   * labelMinZoom: number|null (default 4)
+   *   Hide labels below this zoom.
+   * labelAbbrBelowZoom: number|null (default 5)
+   *   Show abbreviations below this zoom (and above labelMinZoom).
+   * geoJsonUrl: string (default 'src/us-states.geojson')
+   *   URL to GeoJSON state boundaries.
+   */
+  UsStatesLayer.mergeOptions({
+    geoJson: null,
+    featureKey: function (feature) {
+      var props = feature && feature.properties ? feature.properties : {};
+      var fromProps = toUpperSafe(props.STUSPS || props.abbr || props.postal);
+      if (fromProps) return fromProps;
+      var fromIso = normalizeStateKeyFromIso(props.iso_3166_2);
+      if (fromIso) return fromIso;
+      return toUpperSafe(feature && feature.id ? feature.id : '');
+    },
+    color: '#4a90e2',
+    borderColor: '#555',
+    fillOpacity: 1,
+    weight: 1,
+    labelColor: '#333333',
+    label: null,
+    popupContent: null,
+    popupAction: 'click',
+    data: null,
+    labelMinZoom: 4,
+    labelAbbrBelowZoom: 5,
+    geoJsonUrl: 'src/us-states.geojson'
   });
+
+  L.UsStatesLayer = UsStatesLayer;
 
   /**
    * Factory function.
